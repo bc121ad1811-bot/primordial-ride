@@ -1,0 +1,9 @@
+# 実際の顧客情報を誤って登録しないための設定（架空データの samples/ だけを例外とする）
+*.csv
+*.xlsx
+*.xls
+!samples/*.csv
+
+__pycache__/
+.pytest_cache/
+.venv/
