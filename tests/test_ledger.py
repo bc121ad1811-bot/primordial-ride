@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from customer_ledger.cli import main
 from customer_ledger.matching import integrate
@@ -138,12 +138,14 @@ def test_blank_email_is_not_assigned_when_two_candidates_exist():
     assert (len(customers), len(reviews)) == (3, 3)
 
 
-def test_unrelated_and_nameless_contacts_are_not_merged():
+def test_nameless_contacts_of_one_company_are_only_reviewed():
     customers, reviews = integrate([
-        contact(row=1, company="A社"), contact(row=2, company="A社"),
-        contact(row=3, name="架空 太郎", company="B社"),
+        contact(row=1, company="A社"), contact(OUTLOOK, row=1, company="A社"),
+        contact(row=2, name="架空 太郎", company="B社"),
+        contact(row=3, name="見本 花子", company="B社"),
     ])
-    assert (len(customers), len(reviews)) == (3, 0)
+    # 氏名のある別人どうし（B社の2名）は候補にしない
+    assert (len(customers), len(reviews)) == (4, 1)
 
 
 def test_groups_joined_by_a_later_contact():
@@ -179,6 +181,55 @@ def test_english_outlook_headers(tmp_path):
     ])
     [c] = read_source(path, OUTLOOK).contacts
     assert (c.name, c.company, c.email) == ("Jean Dupont", "Example", "j@example.com")
+
+
+def test_excel_card_list(tmp_path):
+    """名刺データに担当者・タグの列を加えて管理しているExcel。"""
+    book = Workbook()
+    for row in (
+        ["名刺保有者又は担当者", "コード", "会社名", "氏名", "郵便番号", "住所(1)", "住所(2)", "タグ"],
+        ["（例1）", None, "株式会社記入例", None, None, None, None, None],
+        ["担当\u3000花子", 4001, "株式会社サンプル", "架空 太郎", "000-0001",
+         "東京都見本区1-1", "見本ビル2F", "【業種04】客先飲食店"],
+    ):
+        book.active.append(row)
+    path = tmp_path / "cards.xlsx"
+    book.save(path)
+    source = read_source(path, SANSAN)
+    [c] = source.contacts
+    assert (c.owner, c.category) == ("担当花子", "客先飲食店")
+    assert c.address == "〒000-0001 東京都見本区1-1 見本ビル2F"
+    assert source.rows[1][1][1] == "4001"
+
+    output = tmp_path / "out.xlsx"
+    assert main(["--sansan", str(path), "--outlook", str(OUTLOOK_CSV),
+                 "--output", str(output)]) == 0
+    rules = {
+        str(v.sqref)[0]: v.formula1
+        for v in load_workbook(output)["顧客台帳"].data_validations.dataValidation
+    }
+    assert (rules["K"], rules["L"]) == ('"客先飲食店"', '"担当花子"')
+
+
+def test_swapped_names_are_fixed_only_on_request(tmp_path):
+    path = write_csv(tmp_path / "o.csv", [
+        ["姓", "名", "会社名", "電子メールアドレス", "電子メール表示名"],
+        ["太郎", "架空", "", "t@example.com", "t@example.com"],
+        ["見本", "花子", "", "h@example.com", "見本 花子 様"],
+        ["例田", "四郎", "A社", "s@example.com", "s@example.com"],
+    ])
+    names = [c.name for c in read_source(path, OUTLOOK).contacts]
+    assert names == ["太郎 架空", "見本 花子", "例田 四郎"]
+    names = [c.name for c in read_source(path, OUTLOOK, fix_swapped=True).contacts]
+    assert names == ["架空 太郎", "見本 花子", "例田 四郎"]
+
+
+def test_unreadable_excel_is_reported(tmp_path):
+    for name in ("broken.xls", "broken.xlsx"):
+        path = tmp_path / name
+        path.write_bytes(b"not excel")
+        with pytest.raises(InputError, match="読み込めません"):
+            read_source(path, SANSAN)
 
 
 def test_unknown_headers_are_reported(tmp_path):

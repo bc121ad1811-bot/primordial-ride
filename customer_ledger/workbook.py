@@ -16,7 +16,7 @@ LEDGER_COLUMNS = [
     ("会社名", "company", 28), ("部署", "department", 20), ("役職", "title", 16),
     ("氏名", "name", 16), ("フリガナ", "kana", 20), ("メール", "email", 32),
     ("電話", "phone", 17), ("携帯", "mobile", 17), ("住所", "address", 46),
-    ("出典", None, 10), ("顧客区分", None, 14), ("担当者", None, 14),
+    ("出典", None, 10), ("顧客区分", "category", 20), ("担当者", "owner", 14),
     ("最終接触日", None, 14), ("備考", None, 30),
 ]
 REVIEW_FIELDS = [

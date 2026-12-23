@@ -28,6 +28,8 @@ FIELDS: dict[str, Callable[[str], str]] = {
     "phone": phone_key,
     "mobile": phone_key,
     "address": text_key,
+    "owner": name_key,
+    "category": text_key,
 }
 # 勤務先に結び付く項目。別の会社の名刺からは補わない。
 _COMPANY_FIELDS = {"department", "title", "email", "phone", "address"}
@@ -140,7 +142,7 @@ def _consolidate(contacts: list[Contact]) -> Customer:
 
 def _find_reviews(customers: list[Customer]) -> list[Review]:
     indexes: dict[str, dict] = {
-        k: defaultdict(list) for k in ("email", "mobile", "name", "kana")
+        k: defaultdict(list) for k in ("email", "mobile", "name", "kana", "company")
     }
     for position, customer in enumerate(customers):
         contacts = customer.contacts
@@ -152,12 +154,17 @@ def _find_reviews(customers: list[Customer]) -> list[Review]:
             for c in contacts if c.kana and c.company
         }:
             indexes["kana"][key].append(position)
+        for key in _keys(contacts, "company"):
+            indexes["company"][key].append(position)
 
     pairs = {
         pair
-        for index in indexes.values()
+        for attr, index in indexes.items()
         for positions in index.values()
         for pair in combinations(positions, 2)
+        # 会社名だけの一致は、どちらかに氏名がない場合に限って候補とする
+        if attr != "company"
+        or not all(customers[p].values["name"] for p in pair)
     }
     reviews = []
     for i, j in sorted(pairs):

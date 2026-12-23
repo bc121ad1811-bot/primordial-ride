@@ -15,8 +15,8 @@ def nfkc(value: str) -> str:
 
 
 def header_key(value: str) -> str:
-    """全角・半角、空白、大文字・小文字の違いを無視した列名。"""
-    return re.sub(r"\s", "", nfkc(value)).lower()
+    """全角・半角、空白、括弧、大文字・小文字の違いを無視した列名。"""
+    return re.sub(r"[\s()\[\]/]", "", nfkc(value)).lower()
 
 
 def name_key(value: str) -> str:
